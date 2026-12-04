@@ -113,15 +113,24 @@
         <div class="map-section">
           <!-- 🆕 Search Bar Container -->
           <div id="map-search-container" style="margin-bottom: 10px;"></div>
-          <div id="tripMap" style="height: 400px; width: 100%; border-radius: 6px;"></div>
-          <p class="admin-only map-hint">Double-click anywhere on the map to drop a pin and add a stop.</p>
+          <div class="admin-only pin-tools">
+            <button type="button" id="add-trip-pin" aria-pressed="false" aria-controls="tripMap" onclick="toggleTripPinMode()">+ Add a stop</button>
+            <span class="map-hint" id="trip-pin-status" aria-live="polite">Choose a point on the map to add an itinerary stop.</span>
+          </div>
+          <div class="trip-map-frame">
+            <div id="tripMap"></div>
+            <span class="trip-map-crosshair" aria-hidden="true" hidden></span>
+          </div>
+          <div class="pin-center-row" id="trip-pin-center-row" hidden>
+            <button type="button" onclick="placeTripPinAtCenter()">Place at map center</button>
+          </div>
         </div>
 
         <!-- Right: Add/Edit Location Form & Draggable List -->
         <div class="itinerary-section">
 
           <div id="locationFormCard" class="detail-card admin-only" style="display:none;">
-            <h4 id="form-title-text">New Stop Details</h4>
+            <h4 id="form-title-text" tabindex="-1">New Stop Details</h4>
             <div class="field-visibility-row">
               <span class="fv-label">Show in itinerary:</span>
               <label class="fv-toggle"><input type="checkbox" id="vis-tickets" checked> 🎟️ Tickets</label>
@@ -199,7 +208,7 @@
             <!-- 🆕 Suggestion Card (Trip Modal) -->
       <div id="trip-suggestion-card" class="suggestion-card-container admin-hidden" style="margin-top: 30px; border-top: 2px dashed #ccc; padding-top: 20px; background: transparent; border: none; box-shadow: none;">
         <h2 class="suggestion-title">💡 Suggest a Trip</h2>
-        <p class="suggestion-desc">Have an idea for a route or a stop we missed? Tell us!</p>
+        <p class="suggestion-desc">Review build: suggestions are saved in this browser only.</p>
         
         <div class="suggestion-form">
           <div class="suggestion-row">
@@ -215,7 +224,7 @@
           <input type="checkbox" name="botcheck" class="hidden" style="display: none;">
           <div class="suggestion-footer">
             <span id="suggestion-char-count-trip" class="char-count">0 / 500</span>
-            <button id="suggestion-submit-trip" class="suggestion-btn" onclick="submitSuggestion('trip')">Send Suggestion</button>
+            <button id="suggestion-submit-trip" class="suggestion-btn" onclick="submitSuggestion('trip')">Save Suggestion Locally</button><span id="suggestion-status-trip" role="status"></span>
           </div>
         </div>
 
@@ -863,7 +872,7 @@
   <!-- 🆕 Suggestion Card (Home Screen) -->
   <div id="home-suggestion-card" class="suggestion-card-container admin-hidden">
     <h2 class="suggestion-title">💡 Suggest a Place</h2>
-    <p class="suggestion-desc">Have a favorite spot we should visit? Let us know!</p>
+    <p class="suggestion-desc">Review build: suggestions are saved in this browser only.</p>
     
     <div class="suggestion-form">
       <div class="suggestion-row">
@@ -879,7 +888,7 @@
       <input type="checkbox" name="botcheck" class="hidden" style="display: none;">
       <div class="suggestion-footer">
         <span id="suggestion-char-count-home" class="char-count">0 / 500</span>
-        <button id="suggestion-submit-home" class="suggestion-btn" onclick="submitSuggestion('home')">Send Suggestion</button>
+        <button id="suggestion-submit-home" class="suggestion-btn" onclick="submitSuggestion('home')">Save Suggestion Locally</button><span id="suggestion-status-home" role="status"></span>
       </div>
     </div>
 

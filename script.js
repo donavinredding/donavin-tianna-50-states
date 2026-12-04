@@ -12,8 +12,6 @@ const GH_CONFIG = {
     tokenKey: "gh_publish_token"
 };
 
-/* ---------- Web3Forms Config ---------- */
-const WEB3FORMS_ACCESS_KEY = "8dcb7dd9-d91a-4e2e-93c3-4f41f18a5050";
 
 const FAV_CATEGORIES = {
     food:       { label: "Food",          emoji: "🍔", color: "#B75109" },
@@ -522,6 +520,9 @@ function saveToken() {
 
 function lockAdmin() {
     isAdminUnlocked = false;
+    tripPinMode = false;
+    if (pendingLatLng || editingStopIndex !== null) cancelEditStop();
+    else syncTripPinMode();
     updateAdminUI();
     setPublishStatus("🔒 Locked for this session. Token is safely saved.");
     
@@ -1473,11 +1474,20 @@ window.startEditStop = function (index) {
   document.getElementById("fav-star-btn").style.display = "none";
 
   // Scroll into view (form may be off-screen in the itinerary column)
+  syncTripPinMode();
   form.scrollIntoView({ behavior: "smooth", block: "nearest" });
 };
 
 window.cancelEditStop = function () {
+  const wasPin = !!pendingLatLng;
+  tripPinLookup?.abort();
+  if (tempMarker && map) map.removeLayer(tempMarker);
+  tempMarker = null;
+  pendingLatLng = null;
+  window.pendingManualRefuelIndex = undefined;
   editingStopIndex = null;
+  syncTripPinMode();
+  if (wasPin) document.getElementById("add-trip-pin").focus();
 
   document.getElementById("locationFormCard").style.display = "none";
   document.getElementById("locationFormCard").classList.remove("active-form");
@@ -1631,6 +1641,81 @@ function getStopVisibility(stop) {
   return { ...FIELD_VIS_DEFAULTS, ...stop.fieldVisibility };
 }
 
+let tripPinMode = false;
+let tripPinLookup = null;
+
+function syncTripPinMode() {
+    const button = document.getElementById("add-trip-pin");
+    const canAdd = isAdmin() && editingStopIndex === null && !pendingLatLng;
+    if (!canAdd) tripPinMode = false;
+    button.disabled = !canAdd;
+    button.setAttribute("aria-pressed", String(tripPinMode));
+    button.textContent = tripPinMode ? "Cancel pin placement" : "+ Add a stop";
+    document.getElementById("trip-pin-status").textContent = tripPinMode
+        ? "Tap the map or use the map center."
+        : canAdd ? "Choose a point on the map to add an itinerary stop."
+        : "Save or cancel the open stop before adding another.";
+    document.getElementById("trip-pin-center-row").hidden = !tripPinMode;
+    document.querySelector(".trip-map-crosshair").hidden = !tripPinMode;
+    document.getElementById("tripMap").classList.toggle("is-placing-pin", tripPinMode);
+}
+
+function toggleTripPinMode() {
+    if (!isAdmin() || !map || editingStopIndex !== null || pendingLatLng) return;
+    tripPinMode = !tripPinMode;
+    syncTripPinMode();
+}
+
+function placeTripPinAtCenter() {
+    if (tripPinMode && map) beginTripPin(map.getCenter());
+}
+
+function beginTripPin(latlng) {
+    if (!isAdmin() || !map || editingStopIndex !== null || pendingLatLng) return;
+    tripPinMode = false;
+    window.pendingManualRefuelIndex = undefined;
+    pendingLatLng = latlng;
+    if (tempMarker) map.removeLayer(tempMarker);
+    tempMarker = L.marker(latlng).addTo(map);
+    const popup = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = "New stop location";
+    const mapsLink = document.createElement("a");
+    mapsLink.href = `https://www.google.com/maps?q=${latlng.lat},${latlng.lng}&z=15`;
+    mapsLink.target = "_blank";
+    mapsLink.rel = "noopener";
+    mapsLink.textContent = "View on Google Maps";
+    popup.append(title, document.createElement("br"), mapsLink);
+    tempMarker.bindPopup(popup).openPopup();
+
+    const form = document.getElementById("locationFormCard");
+    form.style.display = "block";
+    form.classList.add("active-form");
+    document.getElementById("cancel-edit-btn").style.display = "inline-block";
+    openHoursDraft = [];
+    renderOpenHoursEditor();
+    resetFieldVisibilityForm();
+    syncTripPinMode();
+
+    const name = document.getElementById("locName");
+    name.value = "";
+    document.getElementById("form-title-text").focus({ preventScroll: true });
+    form.scrollIntoView({ block: "start" });
+
+    // Never replace a name the user has already typed or fill a canceled draft.
+    tripPinLookup?.abort();
+    const lookup = new AbortController();
+    tripPinLookup = lookup;
+    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latlng.lat}&lon=${latlng.lng}`, { signal: lookup.signal })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+            if (pendingLatLng === latlng && !name.value.trim() && data) {
+                name.value = data.name || (data.display_name || "").split(",")[0] || "";
+            }
+        })
+        .catch(() => {}); // The form remains usable without geocoding.
+}
+
 function openPlanTripModal(stateNameOrCode) {
     hasAutoOpenedFirstRefuel = false;
     const code = STATE_NAME_TO_CODE[stateNameOrCode] || stateNameOrCode;
@@ -1667,33 +1752,13 @@ function openPlanTripModal(stateNameOrCode) {
             });
             map.addControl(searchControl);
 
-            map.on("dblclick", (e) => {
-                if (editingStopIndex !== null) return;
-                window.pendingManualRefuelIndex = undefined; 
-                  pendingLatLng = e.latlng;
-                  if (tempMarker) map.removeLayer(tempMarker);
-                  tempMarker = L.marker(pendingLatLng).addTo(map);
-                  const tempGmapsUrl = `https://www.google.com/maps?q=${pendingLatLng.lat},${pendingLatLng.lng}&z=15`;
-                  tempMarker.bindPopup(`
-                    <div style="text-align:center; min-width:160px;">
-                      <strong>New Stop Location</strong>
-                      <a href="${tempGmapsUrl}" target="_blank" rel="noopener" style="display: block; background: #1a73e8; color: white; padding: 6px 10px; border-radius: 4px; text-decoration: none; font-weight: bold; font-size: 0.82rem; margin-top: 8px;">📍 View on Google Maps</a>
-                    </div>
-                  `).openPopup();
-                  document.getElementById("locationFormCard").style.display = "block";
-                  document.getElementById("locationFormCard").classList.add("active-form");
-                openHoursDraft = [];
-              renderOpenHoursEditor();
-              resetFieldVisibilityForm();
-
-                fetch(`https://nominatim.openstreetmap.org/reverse?format=json&email=your_email@example.com&lat=${e.latlng.lat}&lon=${e.latlng.lng}`)
-                    .then((r) => r.json())
-                    .then((data) => {
-                        const fallback = (data.display_name || "").split(",")[0];
-                        document.getElementById("locName").value = data.name || fallback || "New Stop";
-                    })
-                    .catch(() => { document.getElementById("locName").value = "New Stop"; });
+            map.on("click", (e) => {
+                if (tripPinMode) beginTripPin(e.latlng);
             });
+            map.on("dblclick", (e) => {
+                if (!tripPinMode && !pendingLatLng) beginTripPin(e.latlng);
+            });
+            syncTripPinMode();
 
             new Sortable(document.getElementById("itineraryList"), {
                 animation: 150,
@@ -1709,12 +1774,16 @@ function openPlanTripModal(stateNameOrCode) {
             map.setView(info.coords, info.zoom);
         }
         map.invalidateSize();
+        syncTripPinMode();
         setupFavoritesUI(); 
         renderFavoriteMarkers();
     }, 100); 
 }
 
 function closeTripModal() {
+    tripPinMode = false;
+    tripPinLookup?.abort();
+    window.pendingManualRefuelIndex = undefined;
     document.getElementById("planTripModal").classList.add("hidden");
     unlockScroll();
     if (tempMarker && map) { map.removeLayer(tempMarker); tempMarker = null; }
@@ -1732,6 +1801,7 @@ function closeTripModal() {
     const addrRow = document.getElementById("edit-address-row");
     if (addrRow) addrRow.style.display = "none";
     hasAutoOpenedFirstRefuel = false;
+    syncTripPinMode();
 }
 
 function populateSavedTripsSelect() {
@@ -1757,6 +1827,9 @@ function populateSavedTripsSelect() {
 
 function loadSelectedTrip() {
     hasAutoOpenedFirstRefuel = false;
+    tripPinMode = false;
+    if (pendingLatLng || editingStopIndex !== null) cancelEditStop();
+    else syncTripPinMode();
     const id = document.getElementById("savedTripsSelect").value;
     if (id === "new") {
         currentStops = [];
@@ -1871,10 +1944,7 @@ function saveLocationAsFavorite() {
     renderFavoritesUI(); 
     queueSave(`Saved favorite location: ${newFav.name}`);
     
-    // Optional: Close the form after saving
-    if (tempMarker) map.removeLayer(tempMarker);
-    document.getElementById("locationFormCard").style.display = "none";
-    pendingLatLng = null;
+    cancelEditStop();
 }
 
 function saveLocationToTrip() {
@@ -1916,8 +1986,14 @@ function saveLocationToTrip() {
         currentStops.push(newStop);
     }
 
+    tripPinLookup?.abort();
     if (tempMarker) map.removeLayer(tempMarker);
+    tempMarker = null;
+    pendingLatLng = null;
+    document.getElementById("cancel-edit-btn").style.display = "none";
+    syncTripPinMode();
     document.getElementById("locationFormCard").style.display = "none";
+    document.getElementById("locationFormCard").classList.remove("active-form");
     ["locName", "locNotes"].forEach((id) => (document.getElementById(id).value = ""));
     document.getElementById("locDuration").value = 1;
     document.getElementById("locPreferredTime").value = "";
@@ -2387,7 +2463,7 @@ function renderFavoritesUI() {
         `;
         
         if (favoriteLocations.length === 0) {
-            html += `<li style="color: #777; font-style: italic; font-size: 0.9rem;">No favorites saved yet. (Double-click map to add)</li>`;
+            html += `<li style="color: #777; font-style: italic; font-size: 0.9rem;">No favorites saved yet. Use Add a stop to choose a location.</li>`;
         } else {
             favoriteLocations.forEach(fav => {
                 if (fav.isHidden) return; // 🆕 Skip drawing this marker
@@ -3185,7 +3261,7 @@ function renderSuggestionHistories() {
         if (!listEl) return;
         
         if (suggestions.length === 0) {
-            listEl.innerHTML = `<li style="text-align:center; color:#888; font-style:italic; border:none; background:transparent;">No suggestions sent yet.</li>`;
+            listEl.innerHTML = `<li style="text-align:center; color:#888; font-style:italic; border:none; background:transparent;">No suggestions saved yet.</li>`;
             return;
         }
 
@@ -3195,7 +3271,7 @@ function renderSuggestionHistories() {
         listEl.innerHTML = sorted.map(s => `
             <li>
                 <strong>${esc(s.topic)}</strong>: ${esc(s.text)}
-                <span class="status-tag">Sent ✅</span>
+                <span class="status-tag">Saved locally</span>
                 <span class="date-tag">${new Date(s.date).toLocaleDateString()} • by ${esc(s.name)}</span>
             </li>
         `).join("");
@@ -3230,86 +3306,28 @@ function setupCharCounter(context) {
     });
 }
 
-// Submit logic
-window.submitSuggestion = async function(context) {
+// Save locally in the review build, without sending anything externally.
+window.submitSuggestion = function(context) {
+    if (context !== "home" && context !== "trip") return;
     const nameInput = document.getElementById(`suggestion-name-${context}`);
     const topicSelect = document.getElementById(`suggestion-topic-${context}`);
     const textInput = document.getElementById(`suggestion-text-${context}`);
-    const submitBtn = document.getElementById(`suggestion-submit-${context}`);
-
-    let name = nameInput.value.trim() || "Anonymous";
-    let topic = topicSelect.value;
-    let text = textInput.value.trim();
-
-    if (!text) {
-        alert("Please type a suggestion first!");
-        return;
-    }
-
-    // Save name to localStorage for next time
-    localStorage.setItem("user_suggestion_name", name === "Anonymous" ? "" : name);
-
-    submitBtn.textContent = "Sending...";
-    submitBtn.disabled = true;
-
+    const counter = document.getElementById(`suggestion-char-count-${context}`);
+    const status = document.getElementById(`suggestion-status-${context}`);
+    const text = textInput.value.trim();
+    if (!text) { status.textContent = "Type a suggestion first."; return; }
+    const name = nameInput.value.trim() || "Anonymous";
     try {
-    // 1. Strip URLs for safety
-    const safeText = text.replace(/https?:\/\/[^\s]+/gi, "[link removed]");
-    const safeName = name.replace(/https?:\/\/[^\s]+/gi, "");
-
-    // 2. Build the payload
-    const payload = {
-        access_key: WEB3FORMS_ACCESS_KEY,
-        subject: `[50 States] New Suggestion: ${topic}`,
-        from_name: "50 States Gallery",
-        Name: safeName,
-        Topic: topic,
-        Suggestion: safeText,
-        botcheck: false // Honeypot for bots
-    };
-
-    // 3. Send to Web3Forms
-    const response = await fetch("https://api.web3forms.com/submit", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json"
-        },
-        body: JSON.stringify(payload)
-    });
-
-    const result = await response.json();
-    
-    if (!result.success) {
-        throw new Error(result.message || "Failed to send to Web3Forms.");
-    }
-
-    // 4. Save to local history (Use original text, so the user sees what they typed)
-    const suggestions = getLocalSuggestions();
-    suggestions.push({
-        id: Date.now(),
-        name: name,
-        topic: topic,
-        text: text,
-        date: new Date().toISOString()
-    });
-    saveLocalSuggestions(suggestions);
-    renderSuggestionHistories();
-
-    // 5. Clear form
-    textInput.value = "";
-    if (document.getElementById(`suggestion-char-count-${context}`)) {
-        document.getElementById(`suggestion-char-count-${context}`).textContent = "0 / 500";
-    }
-
-    // 6. Show Thank You Modal
-    document.getElementById("thankyou-modal").classList.remove("hidden");
-
-    } catch (err) {
-        alert("Error sending suggestion: " + err.message);
-    } finally {
-        submitBtn.textContent = "Send Suggestion";
-        submitBtn.disabled = false;
+        const suggestions = getLocalSuggestions();
+        suggestions.push({id: Date.now(), name, topic: topicSelect.value, text, date: new Date().toISOString()});
+        saveLocalSuggestions(suggestions);
+        localStorage.setItem("user_suggestion_name", name === "Anonymous" ? "" : name);
+        renderSuggestionHistories();
+        textInput.value = "";
+        if (counter) counter.textContent = "0 / 500";
+        status.textContent = "Saved in this browser. Nothing was sent.";
+    } catch {
+        status.textContent = "Could not save in this browser.";
     }
 };
 

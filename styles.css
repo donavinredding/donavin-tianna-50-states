@@ -1040,3 +1040,51 @@ input[type="radio"] {
   color: #777 !important;
   opacity: 1;
 }
+/* Trip planner: an explicit touch-friendly pin flow and a single scroll area. */
+#planTripModal .planner-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+#planTripModal .map-section, #planTripModal .itinerary-section { min-width: 0; }
+#planTripModal .itinerary-section { overflow: visible; padding-right: 0; }
+#planTripModal .trip-controls > * { min-width: 0; box-sizing: border-box; }
+#planTripModal #savedTripsSelect { min-width: 0; }
+#planTripModal .stop-header strong, #planTripModal .stop-notes { overflow-wrap: anywhere; }
+#planTripModal .stop-action-row { flex-wrap: wrap; }
+#planTripModal .pin-tools { align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+body.admin-unlocked #planTripModal .pin-tools { display: flex; }
+.pin-tools button, .pin-center-row button {
+  border: 1px solid #3c2f2f; border-radius: 6px; padding: 8px 12px;
+  min-height: 44px; font: inherit; font-weight: bold; color: #fff;
+  background: #3c2f2f; cursor: pointer;
+}
+.pin-tools button[aria-pressed="true"], .pin-center-row button { color: #3c2f2f; background: #fdfbf7; }
+.pin-tools button:disabled { opacity: .55; cursor: default; }
+.pin-tools button:focus-visible, .pin-center-row button:focus-visible { outline: 2px solid #245d9a; outline-offset: 2px; }
+.trip-map-frame { position: relative; }
+#tripMap { height: clamp(270px, 48vh, 410px); }
+#tripMap.is-placing-pin, #tripMap.is-placing-pin .leaflet-interactive { cursor: crosshair; }
+.trip-map-crosshair {
+  position: absolute; z-index: 700; left: 50%; top: 50%;
+  width: 18px; height: 18px; transform: translate(-50%, -50%);
+  border: 2px solid currentColor; color: #3c2f2f; border-radius: 50%;
+  box-shadow: 0 0 0 2px white; pointer-events: none;
+}
+#planTripModal #locationFormCard { scroll-margin-block-start: 10px; }
+@media (max-width: 768px) {
+  #planTripModal .modal-content { max-height: 92dvh; }
+  #planTripModal .modal-header { gap: .5rem; margin-bottom: 12px; }
+  #planTripModal .modal-header h2 { font-size: clamp(1.12rem, 5vw, 1.5rem); }
+  #planTripModal .modal-header button { flex: 0 0 44px; min-height: 44px; }
+  #planTripModal #tripMap { height: clamp(220px, 40svh, 320px); }
+  #planTripModal .map-hint { flex: 1 1 9em; }
+}
+
+/* The admin display rule must not reveal an inactive draft. */
+#planTripModal #locationFormCard:not(.active-form) { display: none !important; }
+/* Keep the close action available during long itinerary edits. */
+#planTripModal .modal-header {
+  position: sticky; top: -24px; z-index: 900; background: #fdfbf7;
+  margin-inline: -24px; padding: 10px 24px 12px;
+}
+body:has(#planTripModal:not(.hidden)) > .admin-gear { visibility: hidden; }
+@media (max-width: 768px) {
+  #planTripModal .modal-header { top: -15px; margin-inline: -15px; padding-inline: 15px; }
+}
