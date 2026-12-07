@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-23T19:39:22.861Z",
+  "updatedAt": "2026-12-07T06:16:02.632Z",
   "nextStateTargets": [
     "Texas"
   ],
@@ -230,6 +230,24 @@
         "fuel": 0
       },
       "openHours": []
+    },
+    {
+      "id": "fav-1796624139564",
+      "name": "Fritz's Railroad Restaurant",
+      "notes": "",
+      "lat": 39.082566671312634,
+      "lng": -94.58264266401952,
+      "category": "food",
+      "customEmoji": "",
+      "costs": {
+        "tickets": 0,
+        "parking": 0,
+        "food": 40,
+        "merch": 0,
+        "fuel": 0
+      },
+      "openHours": [],
+      "isHidden": false
     }
   ],
   "states": {
